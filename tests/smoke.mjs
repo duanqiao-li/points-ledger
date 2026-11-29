@@ -150,7 +150,27 @@ if (!(await waitReady())) {
   else bad('未知路径返回 404', `status=${r.status}`)
 }
 
-// 5) 第 3 课的验收：杀掉进程再起来，报名记录还在
+// 5) 第 5 课：页面从 server.mjs 里拆到 public/，静态资源要真的能取到
+{
+  const html = await fetch(`${base}/`)
+  const text = await html.text()
+  if (html.status === 200 && /活动积分台账/.test(text) && /\/app\.js/.test(text)) {
+    ok('GET / 返回页面且引用了 /app.js')
+  } else {
+    bad('GET / 返回页面', `status=${html.status} len=${text.length}`)
+  }
+
+  const js = await fetch(`${base}/app.js`)
+  if (js.status === 200 && /async function refresh/.test(await js.text())) ok('GET /app.js 返回前端脚本')
+  else bad('GET /app.js', `status=${js.status}`)
+
+  // 白名单之外的文件不能读，防止目录遍历
+  const nope = await fetch(`${base}/../data.json`)
+  if (nope.status === 404) ok('白名单外的路径返回 404')
+  else bad('白名单外路径应 404', `status=${nope.status}`)
+}
+
+// 6) 第 3 课的验收：杀掉进程再起来，报名记录还在
 {
   await stopAndWait()
   start()

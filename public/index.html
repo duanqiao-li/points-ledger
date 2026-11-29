@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>活动积分台账 · points-ledger</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <h1>活动积分台账</h1>
+  <p class="meta">报名人数与积分都落盘；积分只能追加，记错用「冲正」加一条负数，历史不许改。</p>
+
+  <section id="list" aria-live="polite"></section>
+  <p id="msg" role="status"></p>
+
+  <h2>我的积分</h2>
+  <div class="card total-card">
+    <span id="total" class="total">0</span> 分
+    <span class="meta">（下面每条都能溯源）</span>
+  </div>
+
+  <table>
+    <thead><tr><th>时间</th><th class="num">变动</th><th>原因</th></tr></thead>
+    <tbody id="ledger"></tbody>
+  </table>
+
+  <script src="/app.js"></script>
+</body>
+</html>

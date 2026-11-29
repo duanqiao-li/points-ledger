@@ -1,0 +1,10 @@
+node_modules
+data.json
+data.json.tmp
+tests/.tmp-data.json
+tests/.tmp-data.json.tmp
+.git
+.github
+docs
+*.md
+!README.md

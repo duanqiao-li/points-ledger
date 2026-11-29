@@ -42,7 +42,7 @@ node server.mjs
 node tests/smoke.mjs
 ```
 
-它会自己拉起一个服务（端口 3107，用独立的临时数据文件），跑 16 条断言：列表字段齐全、前两次报名成功、第三次 409、不存在的活动 404、乱敲地址 404、**杀进程重启后报名记录还在**、重启后名额仍是满的、入账 +3、**冲正后总分为 0 且原条目仍是 +3**、重复冲正 409、冲正不存在的条目 404、`PUT/DELETE` 台账返回 405、`amount=0` 与空原因 400、重启后台账仍在、`data.json` 内容与服务端一致。全过打印 `16 passed, 0 failed` 并 `exit 0`。
+它会自己拉起一个服务（端口 3107，用独立的临时数据文件），跑 19 条断言：列表字段齐全、前两次报名成功、第三次 409、不存在的活动 404、乱敲地址 404、**杀进程重启后报名记录还在**、重启后名额仍是满的、入账 +3、**冲正后总分为 0 且原条目仍是 +3**、重复冲正 409、冲正不存在的条目 404、`PUT/DELETE` 台账返回 405、`amount=0` 与空原因 400、重启后台账仍在、`data.json` 内容与服务端一致、页面与前端脚本能取到、白名单外路径 404。全过打印 `19 passed, 0 failed` 并 `exit 0`。
 
 ### 数据文件长什么样
 
@@ -61,6 +61,20 @@ node tests/smoke.mjs
 
 写入是**原子**的：先写 `data.json.tmp` 再 `rename` 覆盖，读者不会读到写了一半的 JSON；写失败时服务端回滚内存里的 `joined` 并返回 `500`，不让内存和磁盘对不上。
 
+## 部署
+
+零依赖，能跑 Node 的地方都能跑。三种方式任选：
+
+**本地**：`node server.mjs`（数据写 `./data.json`，`DATA_FILE` 可改路径）。
+
+**Docker**：
+
+```bash
+docker build -t points-ledger .
+docker run -p 3000:3000 -v "$PWD/data:/data" points-ledger
+```
+
+**Render（免费、有公网链接）**：仓库里的 `render.yaml` 已经写好，在 Render 上 New → Blueprint 指向本仓库即可。注意免费实例的磁盘是临时的（`DATA_FILE=/tmp/data.json`），重启会回到初始数据——demo 够用，真用请换 PostgreSQL 或挂持久盘。
 ## 接口
 
 | 方法 | 路径 | 说明 | 失败时 |
@@ -102,9 +116,15 @@ ledger(id, userId, activityId, amount, reason, refId, createdAt)
 
 ```
 points-ledger/
-├─ server.mjs          # 服务端 + 内嵌页面（第 0 课就能跑）
-├─ public/             # 前端页面（第 5 课开始）
-├─ tests/              # 冒烟测试：16 条断言，含台账冲正与重启持久化
+├─ server.mjs           # 服务端：活动、报名、积分台账（零依赖，只用 node:http）
+├─ public/              # 前端三件套，服务端按白名单直接吐文件
+│  ├─ index.html
+│  ├─ app.js
+│  └─ style.css
+├─ tests/smoke.mjs      # 冒烟测试：19 条断言，含台账冲正、重启持久化、静态资源
+├─ docs/preview.png     # 页面预览图（README 里那张）
+├─ Dockerfile           # 可选：镜像部署
+├─ render.yaml          # 可选：Render 一键部署
 └─ README.md
 ```
 
@@ -113,8 +133,8 @@ points-ledger/
 - [x] 第 0 课：零依赖跑起来（活动列表 + 报名 + 名额已满）
 - [x] 第 3 课：数据持久化（`data.json` 原子写，重启后报名记录不丢）
 - [x] 第 4 课：积分台账（只增不改 + 冲正，16 条冒烟断言）
-- [ ] 第 5 课：前端三页（列表 / 详情 / 我的积分）
-- [ ] 第 6 课：README 完善 + CI + 发布 v0.1.0
+- [x] 第 5 课：前端拆出 `public/`（页面 / 脚本 / 样式），服务端按白名单托管
+- [x] 第 6 课：README + CI + 版本发布（v0.1.0 → v0.2.0 → v0.3.0）
 
 ## 三个人怎么分工
 

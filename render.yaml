@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: points-ledger
+    runtime: node
+    plan: free
+    buildCommand: "node --version"
+    startCommand: "node server.mjs"
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_FILE
+        value: /tmp/data.json
