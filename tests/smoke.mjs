@@ -1,6 +1,5 @@
-// 冒烟测试：把 server.mjs 拉起来，用真实 HTTP 请求验底线。
-// 跑法：node tests/smoke.mjs   全过 exit 0，有任何一条挂了 exit 1。
-// 不引任何测试框架 —— Node 18+ 自带 fetch 就够了。
+// 冒烟测试：拉起 server.mjs，用真实 HTTP 请求验底线。
+// node tests/smoke.mjs  → 全过 exit 0，有挂 exit 1。不引测试框架。
 
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +11,7 @@ const root = join(here, '..')
 const PORT = Number(process.env.TEST_PORT) || 3107
 const base = `http://127.0.0.1:${PORT}`
 
-// 测试用独立的临时数据文件，绝不碰你自己的 data.json
+// 用独立临时数据文件，别碰真实 data.json
 const DATA = join(here, '.tmp-data.json')
 
 let pass = 0
@@ -43,7 +42,7 @@ async function waitReady(ms = 8000) {
   return false
 }
 
-// ---------- 起停服务（第 3 课起要能重启验证数据还在） ----------
+// ---------- 起停服务（重启要能验证数据还在） ----------
 
 let child = null
 
@@ -66,7 +65,7 @@ function stop() {
   child = null
 }
 
-// 杀掉并等它真的退出，否则端口没释放、下一个服务起不来
+// 等它真退出，否则端口不释放
 async function stopAndWait() {
   const c = child
   if (!c) return
@@ -92,7 +91,7 @@ process.on('SIGINT', async () => {
   process.exit(130)
 })
 
-// 上一轮残留的数据文件会让「首次启动写入初始数据」这条判断失真，先删
+// 残留数据文件会让首次启动的判断失真，先删
 await rm(DATA, { force: true })
 await rm(`${DATA}.tmp`, { force: true })
 
@@ -103,7 +102,7 @@ if (!(await waitReady())) {
   finish(1)
 }
 
-// 1) 列表接口的字段是前端依赖的契约，缺一个字段页面就白屏
+// 1) 列表字段是前端依赖的契约
 {
   const r = await fetch(`${base}/api/activities`)
   const list = await r.json()
@@ -118,7 +117,7 @@ if (!(await waitReady())) {
   }
 }
 
-// 2) 名额用完之后必须拒绝 —— 这条就是「不超卖」
+// 2) 名额用完必须拒绝：不超卖
 {
   const r = await fetch(`${base}/api/activities/1/join`, { method: 'POST' })
   const first = await r.json()
@@ -136,7 +135,7 @@ if (!(await waitReady())) {
   else bad('第 3 次报名被拒', `status=${r3.status} body=${JSON.stringify(third)}`)
 }
 
-// 3) 不存在的活动要 404，不能 200
+// 3) 不存在的活动 404
 {
   const r = await fetch(`${base}/api/activities/999/join`, { method: 'POST' })
   if (r.status === 404) ok('报名不存在的活动返回 404')
@@ -150,7 +149,7 @@ if (!(await waitReady())) {
   else bad('未知路径返回 404', `status=${r.status}`)
 }
 
-// 5) 第 5 课：页面从 server.mjs 里拆到 public/，静态资源要真的能取到
+// 5) 页面在 public/，静态资源要真能取到
 {
   const html = await fetch(`${base}/`)
   const text = await html.text()
@@ -164,13 +163,13 @@ if (!(await waitReady())) {
   if (js.status === 200 && /async function refresh/.test(await js.text())) ok('GET /app.js 返回前端脚本')
   else bad('GET /app.js', `status=${js.status}`)
 
-  // 白名单之外的文件不能读，防止目录遍历
+  // 白名单外不能读，防目录遍历
   const nope = await fetch(`${base}/../data.json`)
   if (nope.status === 404) ok('白名单外的路径返回 404')
   else bad('白名单外路径应 404', `status=${nope.status}`)
 }
 
-// 6) 第 3 课的验收：杀掉进程再起来，报名记录还在
+// 6) 重启后报名记录还在
 {
   await stopAndWait()
   start()
@@ -183,13 +182,13 @@ if (!(await waitReady())) {
   if (a1 && a1.joined === 2) ok('重启后活动 1 仍有 2 人（data.json 生效）')
   else bad('重启后报名记录还在', `joined=${a1 && a1.joined}`)
 
-  // 满了的状态重启后依然得满：再报一次必须 409
+  // 满了的状态重启后依然满
   const r = await fetch(`${base}/api/activities/1/join`, { method: 'POST' })
   if (r.status === 409) ok('重启后活动 1 仍是满的（409）')
   else bad('重启后仍是满的', `status=${r.status}`)
 }
 
-// 6) 第 4 课：台账只增不改 + 冲正
+// 7) 台账只增不改 + 冲正
 const ME = 'u-test-1'
 let firstLedgerId = null
 {
@@ -207,7 +206,7 @@ let firstLedgerId = null
   }
 }
 
-// 冲正：不修改原条目，追加一条负数并指回它
+// 冲正：追加负数并指回原条目
 {
   const r = await fetch(`${base}/api/ledger/${firstLedgerId}/reverse`, { method: 'POST' })
   const d = await r.json()
@@ -221,21 +220,21 @@ let firstLedgerId = null
   }
 }
 
-// 同一条重复冲正必须拒绝
+// 同一条不能冲正两次
 {
   const r = await fetch(`${base}/api/ledger/${firstLedgerId}/reverse`, { method: 'POST' })
   if (r.status === 409) ok('重复冲正返回 409')
   else bad('重复冲正返回 409', `status=${r.status}`)
 }
 
-// 冲正不存在的条目要 404
+// 冲正不存在的条目 404
 {
   const r = await fetch(`${base}/api/ledger/999999/reverse`, { method: 'POST' })
   if (r.status === 404) ok('冲正不存在的条目返回 404')
   else bad('冲正不存在的条目返回 404', `status=${r.status}`)
 }
 
-// 台账禁止改、禁止删 —— 必须 405，不能静默 404
+// 台账禁止改删：405，不是 404
 {
   const put = await fetch(`${base}/api/ledger/${firstLedgerId}`, {
     method: 'PUT',
@@ -247,7 +246,7 @@ let firstLedgerId = null
   else bad('台账拒绝改写', `put=${put.status} del=${del.status}`)
 }
 
-// 非法入账（0 分 / 无原因）要 400
+// 非法入账（0 分 / 无原因）400
 {
   const a = await fetch(`${base}/api/ledger`, {
     method: 'POST',
@@ -263,7 +262,7 @@ let firstLedgerId = null
   else bad('非法入账被拒绝', `a=${a.status} b=${b.status}`)
 }
 
-// 台账同样要落盘：重启后明细还在、总分不变
+// 台账也要落盘：重启后明细与总分不变
 {
   await stopAndWait()
   start()
@@ -276,7 +275,7 @@ let firstLedgerId = null
   else bad('重启后台账还在', `total=${l.total} entries=${l.entries.length}`)
 }
 
-// 7) 数据文件真的落到了磁盘上，而且是合法 JSON
+// 8) 数据文件真的落盘且是合法 JSON
 {
   const { readFile } = await import('node:fs/promises')
   try {
