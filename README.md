@@ -128,6 +128,10 @@ points-ledger/
 
 详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
+## 更新记录
+
+每个版本的变更见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## License
 
 [MIT](LICENSE)
