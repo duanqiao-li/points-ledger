@@ -2,7 +2,14 @@
 
 一个学生社团 / 志愿组织用的小系统：**发布活动 → 学生报名（名额不超卖）→ 活动完结 → 按规则记积分 → 每一笔积分都能查到来源**。
 
+[![ci](https://github.com/duanqiao-li/points-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/duanqiao-li/points-ledger/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 零依赖，`node server.mjs` 就能跑。
+
+![页面预览](docs/preview.png)
+
+上面这张就是跑起来的样子：满额的活动按钮变灰（服务端 409），下面「我的积分」里每一笔都能溯源，第三行是**冲正**——原记录 `#2` 还在，只是多了一条 `-2` 指向它。
 
 ## 为什么做这个
 

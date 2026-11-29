@@ -113,6 +113,7 @@ const page = `<!doctype html>
   #msg{margin-top:16px;color:#c81e3a}
   table{width:100%;border-collapse:collapse;font-size:13px}
   td,th{border-bottom:1px solid #eee;padding:6px 4px;text-align:left}
+  td.num{text-align:right;width:72px;font-variant-numeric:tabular-nums}
 </style>
 <h1>活动积分台账（第 4 课 · 只增不改 + 冲正）</h1>
 <p class="meta">报名人数与积分都落在 data.json；积分只能追加，记错用「冲正」加一条负数，历史不许改。</p>
@@ -136,8 +137,8 @@ async function load(){
   document.querySelector('#total').textContent = l.total
   document.querySelector('#ledger').innerHTML = l.entries.slice().reverse().map(e => \`
     <tr><td>\${e.createdAt.replace('T',' ').slice(0,16)}</td>
-        <td>\${e.amount > 0 ? '+' : ''}\${e.amount}</td>
-        <td>\${e.reason}\${e.refId ? '（冲正 #' + e.refId + '）' : ''}</td></tr>\`).join('')
+        <td class="num">\${e.amount > 0 ? '+' : ''}\${e.amount}</td>
+        <td>\${e.reason}</td></tr>\`).join('')
 }
 async function join(id){
   const r = await fetch('/api/activities/' + id + '/join', { method: 'POST' })
