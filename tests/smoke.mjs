@@ -169,7 +169,94 @@ if (!(await waitReady())) {
   else bad('重启后仍是满的', `status=${r.status}`)
 }
 
-// 6) 数据文件真的落到了磁盘上，而且是合法 JSON
+// 6) 第 4 课：台账只增不改 + 冲正
+const ME = 'u-test-1'
+let firstLedgerId = null
+{
+  const r = await fetch(`${base}/api/ledger`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ userId: ME, activityId: 1, amount: 3, reason: '志愿服务完结核发' }),
+  })
+  const d = await r.json()
+  if (r.status === 201 && d.total === 3 && d.entry.amount === 3) {
+    ok('入账 +3 成功（201，总分 3）')
+    firstLedgerId = d.entry.id
+  } else {
+    bad('入账 +3', `status=${r.status} body=${JSON.stringify(d)}`)
+  }
+}
+
+// 冲正：不修改原条目，追加一条负数并指回它
+{
+  const r = await fetch(`${base}/api/ledger/${firstLedgerId}/reverse`, { method: 'POST' })
+  const d = await r.json()
+  const origin = (await (await fetch(`${base}/api/ledger?userId=${ME}`)).json()).entries
+    .find(e => e.id === firstLedgerId)
+  const okReverse = r.status === 201 && d.total === 0 && d.entry.amount === -3 && d.entry.refId === firstLedgerId
+  if (okReverse && origin && origin.amount === 3) {
+    ok('冲正后总分为 0，且原条目仍是 +3（没有被改写）')
+  } else {
+    bad('冲正', `status=${r.status} body=${JSON.stringify(d)} origin=${JSON.stringify(origin)}`)
+  }
+}
+
+// 同一条重复冲正必须拒绝
+{
+  const r = await fetch(`${base}/api/ledger/${firstLedgerId}/reverse`, { method: 'POST' })
+  if (r.status === 409) ok('重复冲正返回 409')
+  else bad('重复冲正返回 409', `status=${r.status}`)
+}
+
+// 冲正不存在的条目要 404
+{
+  const r = await fetch(`${base}/api/ledger/999999/reverse`, { method: 'POST' })
+  if (r.status === 404) ok('冲正不存在的条目返回 404')
+  else bad('冲正不存在的条目返回 404', `status=${r.status}`)
+}
+
+// 台账禁止改、禁止删 —— 必须 405，不能静默 404
+{
+  const put = await fetch(`${base}/api/ledger/${firstLedgerId}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ amount: 999 }),
+  })
+  const del = await fetch(`${base}/api/ledger/${firstLedgerId}`, { method: 'DELETE' })
+  if (put.status === 405 && del.status === 405) ok('PUT / DELETE 台账条目返回 405（只增不改）')
+  else bad('台账拒绝改写', `put=${put.status} del=${del.status}`)
+}
+
+// 非法入账（0 分 / 无原因）要 400
+{
+  const a = await fetch(`${base}/api/ledger`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ userId: ME, amount: 0, reason: '零分' }),
+  })
+  const b = await fetch(`${base}/api/ledger`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ userId: ME, amount: 2, reason: '   ' }),
+  })
+  if (a.status === 400 && b.status === 400) ok('amount=0 与空 reason 都被拒绝（400）')
+  else bad('非法入账被拒绝', `a=${a.status} b=${b.status}`)
+}
+
+// 台账同样要落盘：重启后明细还在、总分不变
+{
+  await stopAndWait()
+  start()
+  if (!(await waitReady())) {
+    bad('服务能重启（台账）', '重启后 8 秒内没起来')
+    finish(1)
+  }
+  const l = await (await fetch(`${base}/api/ledger?userId=${ME}`)).json()
+  if (l.total === 0 && l.entries.length === 2) ok('重启后台账仍有 2 条、总分为 0')
+  else bad('重启后台账还在', `total=${l.total} entries=${l.entries.length}`)
+}
+
+// 7) 数据文件真的落到了磁盘上，而且是合法 JSON
 {
   const { readFile } = await import('node:fs/promises')
   try {

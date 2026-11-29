@@ -35,7 +35,7 @@ node server.mjs
 node tests/smoke.mjs
 ```
 
-它会自己拉起一个服务（端口 3107，用独立的临时数据文件），跑 9 条断言：列表字段齐全、前两次报名成功、第三次 409、不存在的活动 404、乱敲地址 404、**杀进程重启后报名记录还在**、重启后名额仍是满的、`data.json` 内容与服务端一致。全过打印 `9 passed, 0 failed` 并 `exit 0`。
+它会自己拉起一个服务（端口 3107，用独立的临时数据文件），跑 16 条断言：列表字段齐全、前两次报名成功、第三次 409、不存在的活动 404、乱敲地址 404、**杀进程重启后报名记录还在**、重启后名额仍是满的、入账 +3、**冲正后总分为 0 且原条目仍是 +3**、重复冲正 409、冲正不存在的条目 404、`PUT/DELETE` 台账返回 405、`amount=0` 与空原因 400、重启后台账仍在、`data.json` 内容与服务端一致。全过打印 `16 passed, 0 failed` 并 `exit 0`。
 
 ### 数据文件长什么样
 
@@ -43,7 +43,12 @@ node tests/smoke.mjs
 {
   "activities": [
     { "id": 1, "title": "周末图书馆志愿服务", "capacity": 2, "joined": 2, "points": 3 }
-  ]
+  ],
+  "ledger": [
+    { "id": 1, "userId": "u1001", "activityId": 1, "amount": 3, "reason": "志愿服务完结核发", "refId": null, "createdAt": "2026-11-29T03:38:35.292Z" },
+    { "id": 2, "userId": "u1001", "activityId": 1, "amount": -3, "reason": "冲正 #1", "refId": 1, "createdAt": "2026-11-29T03:40:02.115Z" }
+  ],
+  "nextLedgerId": 3
 }
 ```
 
@@ -55,6 +60,24 @@ node tests/smoke.mjs
 |---|---|---|---|
 | GET | `/api/activities` | 活动列表（含已报名人数） | — |
 | POST | `/api/activities/:id/join` | 报名，服务端原子扣名额 | `409 名额已满` / `404 活动不存在` |
+| GET | `/api/ledger?userId=u1001` | 某人的积分明细 + 总分（总分是算出来的） | `400 缺少 userId` |
+| POST | `/api/ledger` | 入账一条：`{userId, activityId?, amount, reason}` | `400` 参数不合法 / `404` 活动不存在 |
+| POST | `/api/ledger/:id/reverse` | 冲正：追加等额负数并 `refId` 指回原条目 | `404` 条目不存在 / `409` 已冲正过 |
+| PUT/PATCH/DELETE | `/api/ledger*` | **一律拒绝** | `405 台账只增不改` |
+
+一次完整的入账 → 冲正：
+
+```bash
+curl -X POST localhost:3000/api/ledger -H 'content-type: application/json' \
+     -d '{"userId":"u1001","activityId":1,"amount":3,"reason":"志愿服务完结核发"}'
+# => {"entry":{"id":1,...,"amount":3,"refId":null},"total":3}
+
+curl -X POST localhost:3000/api/ledger/1/reverse
+# => {"entry":{"id":2,...,"amount":-3,"refId":1},"total":0}
+
+curl 'localhost:3000/api/ledger?userId=u1001'
+# => 两条明细都在：#1 仍是 +3，#2 是 -3 指向 #1
+```
 
 ## 数据模型（核心不变量）
 
@@ -74,7 +97,7 @@ ledger(id, userId, activityId, amount, reason, refId, createdAt)
 points-ledger/
 ├─ server.mjs          # 服务端 + 内嵌页面（第 0 课就能跑）
 ├─ public/             # 前端页面（第 5 课开始）
-├─ tests/              # 冒烟测试（第 4 课开始）
+├─ tests/              # 冒烟测试：16 条断言，含台账冲正与重启持久化
 └─ README.md
 ```
 
@@ -82,7 +105,7 @@ points-ledger/
 
 - [x] 第 0 课：零依赖跑起来（活动列表 + 报名 + 名额已满）
 - [x] 第 3 课：数据持久化（`data.json` 原子写，重启后报名记录不丢）
-- [ ] 第 4 课：积分台账（只增不改 + 冲正）
+- [x] 第 4 课：积分台账（只增不改 + 冲正，16 条冒烟断言）
 - [ ] 第 5 课：前端三页（列表 / 详情 / 我的积分）
 - [ ] 第 6 课：README 完善 + CI + 发布 v0.1.0
 
